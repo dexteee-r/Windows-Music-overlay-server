@@ -2,7 +2,7 @@
 
 Toutes les modifications notables du projet seront documentées dans ce fichier.
 
-## [Non publié]
+## [3.2.1] - 2026-12-24
 
 ### 🐛 Corrections
 
@@ -35,6 +35,8 @@ Toutes les modifications notables du projet seront documentées dans ce fichier.
 - 📌 `winrt` reste en version 3 (`<4`) : l'exécutable 3.2.0 embarquait la version 4,
   publiée entre-temps et jamais essayée avec un vrai lecteur. Licence déclarée au format attendu par
   `setuptools` après le 18 février 2027.
+
+---
 
 ## [3.2.0] - 2026-12-23
 
