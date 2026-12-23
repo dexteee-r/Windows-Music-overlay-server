@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "music-overlay-server"
 description = "Overlay web de la musique en cours de lecture sur Windows, pour OBS et les logiciels de streaming"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "dexteee-r" }]
 keywords = ["obs", "streaming", "overlay", "windows", "media", "now-playing"]
 dynamic = ["version"]
@@ -19,11 +20,13 @@ dependencies = [
     "pystray>=0.19",
     "Pillow>=10",
     "pywin32>=306; sys_platform == 'win32'",
-    "winrt-runtime>=3.0; sys_platform == 'win32'",
-    "winrt-Windows.Foundation>=3.0; sys_platform == 'win32'",
-    "winrt-Windows.Foundation.Collections>=3.0; sys_platform == 'win32'",
-    "winrt-Windows.Media.Control>=3.0; sys_platform == 'win32'",
-    "winrt-Windows.Storage.Streams>=3.0; sys_platform == 'win32'",
+    # Les projections winrt 4 sont numerotees « 4!10.0... » : a adopter ensemble,
+    # apres un essai de l'executable avec un vrai lecteur.
+    "winrt-runtime>=3.0,<4; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=3.0,<4; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections>=3.0,<4; sys_platform == 'win32'",
+    "winrt-Windows.Media.Control>=3.0,<4; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=3.0,<4; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

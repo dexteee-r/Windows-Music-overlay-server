@@ -31,8 +31,12 @@ def _show_error(title: str, message: str) -> None:
         print(f"{title}\n\n{message}", file=sys.stderr)
 
 
-def main() -> int:
-    """Point d'entrée de l'application graphique."""
+def main(autostart: bool = False) -> int:
+    """Point d'entrée de l'application graphique.
+
+    ``autostart`` correspond au lancement par Windows : le serveur démarre et la
+    fenêtre reste réduite, sans intervention de l'utilisateur.
+    """
     log_file = setup_logging()
     logger.info("Demarrage de %s v%s", __app_name__, __version__)
 
@@ -54,7 +58,7 @@ def main() -> int:
         from .window import MusicOverlayWindow
 
         root = tk.Tk()
-        MusicOverlayWindow(root)
+        MusicOverlayWindow(root, autostart=autostart)
         root.mainloop()
     except Exception as exc:
         logger.exception("Erreur fatale")

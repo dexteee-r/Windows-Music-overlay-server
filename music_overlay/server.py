@@ -12,11 +12,13 @@ Deux moitiés complémentaires :
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import socket
 import threading
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import urlsplit
 
 from flask import Blueprint, Flask, current_app, jsonify, request
 from flask_cors import CORS
@@ -198,15 +200,81 @@ def _handle_config_error(exc: ConfigError) -> Any:
     return jsonify({"success": False, "message": str(exc)}), 400
 
 
+# ======================================================================
+# Protection contre les sites ouverts dans le navigateur
+# ======================================================================
+# Le serveur est local, mais n'importe quelle page web visitee sur le meme PC
+# peut lui envoyer des requetes. Les outils hors navigateur (Stream Deck, curl)
+# n'envoient ni ``Origin`` ni ``Sec-Fetch-Site`` : ils ne sont pas concernes.
+
+LOCAL_ORIGINS = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
+
+
+def _hostname(netloc: str) -> str:
+    try:
+        return (urlsplit(f"//{netloc}").hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def _is_ip(name: str) -> bool:
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return True
+
+
+def _is_trusted_host(netloc: str, configured: str) -> bool:
+    """Refuse les noms de domaine externes qui pointeraient vers ce PC.
+
+    Cette attaque (« DNS rebinding ») a besoin d'un nom de domaine : une adresse
+    IP, elle, désigne forcément la machine réellement contactée.
+    """
+    name = _hostname(netloc)
+    machine = socket.gethostname().lower()
+    known = {"localhost", machine, f"{machine}.local", configured.strip().lower()}
+    return bool(name) and (name in known or _is_ip(name))
+
+
+def _is_foreign_page(headers: Any, host: str) -> bool:
+    """Indique si la requête vient d'une page web qui n'est pas la nôtre."""
+    origin = headers.get("Origin")
+    if origin is None:
+        # Une balise <img> n'envoie pas d'Origin, mais le navigateur signale
+        # tout de meme que la demande vient d'un autre site.
+        return headers.get("Sec-Fetch-Site") in ("cross-site", "same-site")
+    try:
+        parsed = urlsplit(origin)
+        name = (parsed.hostname or "").lower()
+    except ValueError:
+        return True
+    local = name in ("localhost", "127.0.0.1", "::1")
+    return not (local or (parsed.netloc and parsed.netloc.lower() == host.lower()))
+
+
+def _guard_request() -> Any:
+    host = request.headers.get("Host", "")
+    if not _is_trusted_host(host, _services().config.settings.host):
+        reason = "Nom d'hote refuse : utilisez l'adresse IP ou localhost"
+    elif request.path.startswith("/api/") and _is_foreign_page(request.headers, host):
+        reason = "Requete refusee : elle vient d'un autre site web"
+    else:
+        return None
+    logger.warning("%s (%s)", reason, request.path)
+    return jsonify({"success": False, "message": reason}), 403
+
+
 def create_app(config: ConfigStore, skins: SkinRepository, watcher: MediaWatcher) -> Flask:
     """Construit l'application Flask servant l'overlay."""
     app = Flask(__name__)
     app.config["JSON_SORT_KEYS"] = False
     app.extensions[EXTENSION_KEY] = OverlayServices(config, skins, watcher)
 
-    # L'overlay lui-même est servi par ce serveur ; CORS ne sert qu'aux
-    # intégrations tierces qui interrogent l'API JSON.
-    CORS(app, resources={r"/api/*": {"origins": "*"}})
+    # L'overlay lui-même est servi par ce serveur ; CORS ne sert qu'aux pages
+    # développées sur ce PC (http://localhost:5173 par exemple).
+    app.before_request(_guard_request)
+    CORS(app, resources={r"/api/*": {"origins": LOCAL_ORIGINS}})
 
     app.register_blueprint(overlay)
     app.register_blueprint(api)
@@ -397,6 +465,8 @@ class ServerRuntime:
             server, thread = self._server, self._thread
             self._server = None
             self._thread = None
+            # Sinon ``url`` resterait celle de l'ancien port.
+            self._settings = None
 
         self.watcher.stop()
 

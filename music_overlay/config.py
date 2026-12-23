@@ -214,14 +214,15 @@ def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
 
 def _read_json(path: Path) -> dict[str, Any] | None:
     try:
-        with open(path, encoding="utf-8") as handle:
+        # utf-8-sig : le Bloc-notes peut ajouter un BOM en tete de fichier.
+        with open(path, encoding="utf-8-sig") as handle:
             data = json.load(handle)
         if isinstance(data, dict):
             return data
         logger.warning("%s ne contient pas un objet JSON, ignore", path.name)
     except FileNotFoundError:
         return None
-    except (json.JSONDecodeError, OSError) as exc:
+    except (ValueError, OSError) as exc:  # JSON invalide ou encodage inattendu
         logger.warning(
             "Lecture de %s impossible (%s), valeurs par defaut utilisees", path.name, exc
         )

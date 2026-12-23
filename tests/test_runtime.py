@@ -99,3 +99,11 @@ class TestCycleDeVie:
             occupied.listen(1)
             settings = runtime.start()
         assert settings.port != wanted
+
+    def test_url_a_jour_apres_un_changement_de_port_a_l_arret(self, runtime: ServerRuntime):
+        """Regression : l'ancienne adresse restait affichee et copiable."""
+        runtime.start()
+        runtime.stop()
+        nouveau = free_port()
+        runtime.config.save_settings("127.0.0.1", nouveau, 0.5)
+        assert runtime.url == f"http://127.0.0.1:{nouveau}"

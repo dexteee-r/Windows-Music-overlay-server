@@ -12,6 +12,7 @@ from . import __app_name__, paths
 logger = logging.getLogger(__name__)
 
 SHORTCUT_NAME = f"{__app_name__}.lnk"
+AUTOSTART_ARGUMENT = "--autostart"
 SHORTCUT_DESCRIPTION = "Music Overlay Server - affiche la musique en cours"
 
 
@@ -58,6 +59,7 @@ class StartupManager:
             shell = Dispatch("WScript.Shell")
             shortcut = shell.CreateShortCut(str(self.shortcut_path))
             shortcut.TargetPath = str(target)
+            shortcut.Arguments = AUTOSTART_ARGUMENT
             shortcut.WorkingDirectory = str(paths.app_dir())
             shortcut.Description = SHORTCUT_DESCRIPTION
             shortcut.IconLocation = str(target)
@@ -68,6 +70,29 @@ class StartupManager:
 
         logger.info("Demarrage automatique active (%s)", self.shortcut_path)
         return True, "Demarrage automatique active"
+
+    def upgrade(self) -> bool:
+        """Met à jour un raccourci créé avant la v3.2.1.
+
+        Il ouvrait l'application sans démarrer le serveur. Le raccourci d'une
+        autre installation (autre cible) n'est pas touché.
+
+        Returns:
+            ``True`` si le raccourci a été corrigé.
+        """
+        if not self.is_enabled():
+            return False
+        try:
+            from win32com.client import Dispatch
+
+            shortcut = Dispatch("WScript.Shell").CreateShortCut(str(self.shortcut_path))
+            same_target = os.path.normcase(shortcut.TargetPath) == os.path.normcase(self.target)
+            if not same_target or shortcut.Arguments:
+                return False
+        except Exception as exc:
+            logger.warning("Raccourci de demarrage illisible : %s", exc)
+            return False
+        return self.enable()[0]
 
     def disable(self) -> tuple[bool, str]:
         """Supprime le raccourci s'il existe."""

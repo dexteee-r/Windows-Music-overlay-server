@@ -46,7 +46,7 @@ class MusicOverlayWindow:
     fenêtre ne fait que l'appeler et afficher les résultats.
     """
 
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root: tk.Tk, autostart: bool = False):
         self.root = root
         self.root.title(f"{__app_name__} v{__version__}")
         self.root.geometry(WINDOW_SIZE)
@@ -64,6 +64,16 @@ class MusicOverlayWindow:
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self.root.after(200, self.skins_tab.refresh)
+
+        self.startup.upgrade()
+        if autostart:
+            # Sans icone dans la barre des taches, une fenetre masquee serait
+            # impossible a retrouver : on se contente alors de la reduire.
+            if self.tray_icon is not None:
+                self.root.withdraw()
+            else:
+                self.root.iconify()
+            self.root.after(0, self.start_server)
 
     # ==================================================================
     # Construction

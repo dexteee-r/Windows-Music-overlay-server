@@ -1,7 +1,8 @@
 """Point d'entrée en ligne de commande : ``python -m music_overlay``.
 
 Sans option, lance l'interface graphique. ``--console`` lance le serveur seul,
-``--diagnostic`` vérifie l'installation.
+``--diagnostic`` vérifie l'installation, ``--smoke-test`` contrôle un exécutable
+fraîchement compilé.
 """
 
 from __future__ import annotations
@@ -71,6 +72,16 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="verifier l'installation et afficher un rapport",
     )
+    parser.add_argument(
+        "--autostart",
+        action="store_true",
+        help="demarrer le serveur et reduire la fenetre (demarrage de Windows)",
+    )
+    parser.add_argument(
+        "--smoke-test",
+        action="store_true",
+        help="verifier que l'application compilee fonctionne, sans rien afficher",
+    )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
 
@@ -79,12 +90,17 @@ def main(argv: list[str] | None = None) -> int:
 
         return diagnostic_main()
 
+    if args.smoke_test:
+        from .selftest import run
+
+        return run()
+
     if args.console:
         return run_console()
 
     from .gui import main as gui_main
 
-    return gui_main()
+    return gui_main(autostart=args.autostart)
 
 
 if __name__ == "__main__":
