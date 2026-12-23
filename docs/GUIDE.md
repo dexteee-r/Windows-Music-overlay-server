@@ -236,11 +236,15 @@ Sans lecture en cours (ou si l'application est filtrée), `title` vaut
 
 Répond `503` si les paquets `winrt` sont absents.
 
-**Codes d'erreur** : `400` paramètre manquant · `404` skin inconnu ·
+**Codes d'erreur** : `400` paramètre manquant · `403` requête d'un autre site ·
+`404` skin inconnu ·
 `503` skin ou API média indisponible.
 
-Le CORS est ouvert sur `/api/*` : une page web tierce peut interroger l'API,
-mais uniquement depuis votre machine.
+**Qui peut interroger l'API ?** Les skins, les outils hors navigateur (Stream
+Deck, `curl`, scripts) et les pages servies depuis ce PC (`http://localhost:...`).
+Un site web ouvert dans votre navigateur reçoit une erreur `403` : il ne peut ni
+lire ce que vous écoutez, ni changer votre skin. Le serveur répond aux adresses
+IP, à `localhost` et au nom du PC, pas aux autres noms de domaine.
 
 ---
 

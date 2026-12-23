@@ -95,12 +95,14 @@ class Skin:
         info_file = directory / SKIN_INFO_NAME
         if info_file.exists():
             try:
-                with open(info_file, encoding="utf-8") as handle:
+                with open(info_file, encoding="utf-8-sig") as handle:
                     loaded = json.load(handle)
                 if isinstance(loaded, dict):
                     info = loaded
-            except (json.JSONDecodeError, OSError) as exc:
-                logger.warning("%s illisible (%s), metadonnees par defaut", info_file.name, exc)
+            except (ValueError, OSError) as exc:  # JSON invalide ou encodage inattendu
+                logger.warning(
+                    "%s/%s illisible (%s), metadonnees par defaut", skin_id, info_file.name, exc
+                )
 
         return cls(
             id=skin_id,
@@ -222,7 +224,8 @@ class SkinRepository:
                 return cached[1]
 
         try:
-            html = skin.html_file.read_text(encoding="utf-8")
+            # Un skin enregistre en ANSI s'affiche quand meme, accents exceptes.
+            html = skin.html_file.read_text(encoding="utf-8-sig", errors="replace")
         except OSError as exc:
             raise SkinNotFoundError(f"Le skin '{skin_id}' est illisible : {exc}") from exc
 
@@ -235,7 +238,7 @@ class SkinRepository:
     # ------------------------------------------------------------------
     def _read_active_id(self) -> str:
         try:
-            with open(self.active_skin_file, encoding="utf-8") as handle:
+            with open(self.active_skin_file, encoding="utf-8-sig") as handle:
                 data = json.load(handle)
             if isinstance(data, dict):
                 value = str(data.get("active_skin", "")).strip()
@@ -243,7 +246,7 @@ class SkinRepository:
                     return value
         except FileNotFoundError:
             pass
-        except (json.JSONDecodeError, OSError) as exc:
+        except (ValueError, OSError) as exc:  # JSON invalide ou encodage inattendu
             logger.warning("%s illisible (%s)", ACTIVE_SKIN_FILE_NAME, exc)
         return DEFAULT_SKIN_ID
 

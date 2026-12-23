@@ -2,6 +2,40 @@
 
 Toutes les modifications notables du projet seront documentées dans ce fichier.
 
+## [Non publié]
+
+### 🐛 Corrections
+
+- 🚀 **Démarrage avec Windows** : le serveur démarre vraiment et la fenêtre reste
+  réduite. Avant, l'application s'ouvrait mais l'overlay restait vide jusqu'au clic
+  sur « Démarrer ». Un raccourci existant est mis à jour à la prochaine ouverture.
+- ⏩ **Barre de progression qui reculait** : la position donnée par Windows est
+  désormais corrigée de l'âge de sa mesure, et relire la même mesure ne ramène plus
+  la barre en arrière.
+- 👻 **Morceau fantôme** : un lecteur fermé ou remplacé pendant une lecture ne peut
+  plus réafficher son ancien morceau. Un lecteur qui ne répond plus est abandonné
+  après 5 s.
+- 📄 **Fichier mal encodé** : un seul `info.json` enregistré en ANSI mettait tout
+  l'overlay en erreur 500. Les réglages enregistrés avec un BOM ne sont plus perdus.
+- 🔗 **Mauvaise adresse à copier** après un arrêt suivi d'un changement de port.
+
+### 🔒 Sécurité
+
+- 🌐 **API fermée aux sites web** : une page visitée dans le navigateur pouvait lire
+  la musique écoutée et changer le skin. Elle reçoit maintenant une erreur 403.
+  **À savoir** : une intégration hébergée sur un autre site ne fonctionne plus ;
+  Stream Deck, scripts et pages en `localhost` ne changent pas.
+- 🧢 **Streetwear Hypebeast** insérait titre et artiste comme du HTML : un titre
+  piégé pouvait exécuter du code dans OBS.
+
+### 📦 Distribution
+
+- ✅ L'exécutable compilé est lancé (`--smoke-test`) avant publication, et le tag doit
+  correspondre à la version du code.
+- 📌 `winrt` reste en version 3 (`<4`) : l'exécutable 3.2.0 embarquait la version 4,
+  publiée entre-temps et jamais essayée avec un vrai lecteur. Licence déclarée au format attendu par
+  `setuptools` après le 18 février 2027.
+
 ## [3.2.0] - 2026-12-23
 
 ### ⚡ Performances

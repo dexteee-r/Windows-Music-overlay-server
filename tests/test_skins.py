@@ -127,3 +127,17 @@ class TestSkin:
 
         (skins_dir / "zen_minimalist" / "preview.png").write_bytes(b"png")
         assert repository.get("zen_minimalist").to_dict()["has_preview"] is True
+
+
+def test_aucun_skin_fourni_n_injecte_de_html():
+    """Titre et artiste viennent de l'exterieur : jamais d'innerHTML."""
+    racine = Path(__file__).resolve().parent.parent / "skins"
+    fichiers = sorted(racine.glob("*/skin.html"))
+    assert len(fichiers) >= 10
+    interdits = ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write(")
+    fautifs = [
+        f.parent.name
+        for f in fichiers
+        if any(m in f.read_text(encoding="utf-8") for m in interdits)
+    ]
+    assert fautifs == []

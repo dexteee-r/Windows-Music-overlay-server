@@ -15,6 +15,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
+from datetime import datetime, timezone
 from typing import Any
 
 from .config import ConfigStore, MediaFilter
@@ -36,6 +37,16 @@ except ImportError as exc:  # pragma: no cover - dépend de l'environnement Wind
     WINRT_ERROR = str(exc)
 
 PLAYBACK_STATUS_PLAYING = 4
+
+# Un lecteur qui ne repond plus ne doit pas geler les rafraichissements suivants.
+WINRT_TIMEOUT = 5.0
+
+# Au-dela, la date d'une mesure de position est consideree comme fantaisiste.
+MAX_POSITION_AGE = 24 * 3600.0
+
+# Un titre et sa position arrivent dans deux evenements separes. Une mesure plus
+# recente que ce delai est supposee appartenir au nouveau morceau.
+FRESH_TIMELINE_SECONDS = 3.0
 
 
 @dataclass(frozen=True)
@@ -107,11 +118,25 @@ async def _read_thumbnail(properties: Any) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(payload).decode("ascii")
 
 
-def _seconds(value: Any) -> int:
+def _seconds(value: Any) -> float:
     try:
-        return int(value.total_seconds()) if value else 0
+        return float(value.total_seconds()) if value else 0.0
     except (AttributeError, TypeError, ValueError):
-        return 0
+        return 0.0
+
+
+def _position_age(updated_at: Any) -> float:
+    """Ancienneté d'une mesure de position, ou 0 si sa date est inutilisable.
+
+    Certains lecteurs ne renseignent pas la date (Windows renvoie alors l'an
+    1601) ou en donnent une dans le futur : mieux vaut l'ignorer que d'afficher
+    une position absurde.
+    """
+    try:
+        age = (datetime.now(timezone.utc) - updated_at).total_seconds()
+    except (TypeError, OverflowError):
+        return 0.0
+    return age if 0.0 <= age <= MAX_POSITION_AGE else 0.0
 
 
 class MediaWatcher:
@@ -148,10 +173,20 @@ class MediaWatcher:
 
         # Anchre pour interpoler la position de lecture sans repoller WinRT :
         # position = _position_anchor + ecoule_depuis_anchor * _playback_rate.
-        self._position_anchor = 0
+        self._position_anchor = 0.0
         self._position_anchor_time = 0.0
         self._playback_rate = 0.0
         self._duration = 0
+
+        # Derniere mesure de position publiee par le lecteur, et quand on l'a vue.
+        self._timeline: tuple[Any, Any, Any] | None = None
+        self._timeline_seen_at = 0.0
+
+        # Un seul rafraichissement a la fois ; les demandes recues entre-temps
+        # sont fusionnees en un passage supplementaire.
+        self._refreshing = False
+        self._refresh_requested = False
+        self._force_requested = False
 
     # ------------------------------------------------------------------
     # État
@@ -162,12 +197,17 @@ class MediaWatcher:
             track = self._track
             if self._playback_rate == 0.0:
                 return track
-            elapsed = time.monotonic() - self._position_anchor_time
-            position = int(self._position_anchor + elapsed * self._playback_rate)
-            position = max(0, min(self._duration, position))
+            position = self._clamped(self._estimated_position(time.monotonic()))
         if position == track.position:
             return track
         return replace(track, position=position)
+
+    def _estimated_position(self, now: float) -> float:
+        elapsed = now - self._position_anchor_time
+        return self._position_anchor + elapsed * self._playback_rate
+
+    def _clamped(self, position: float) -> int:
+        return max(0, min(self._duration, int(position)))
 
     @property
     def running(self) -> bool:
@@ -221,6 +261,9 @@ class MediaWatcher:
         self._loop = loop
         try:
             while not self._stop_event.is_set():
+                # Un arret en pleine lecture abandonne la tache en cours : sans
+                # cette remise a zero, plus aucun rafraichissement ne partirait.
+                self._refreshing = False
                 try:
                     loop.run_until_complete(self._setup())
                     loop.run_forever()
@@ -362,6 +405,7 @@ class MediaWatcher:
     async def _attach_session(self, session: Any) -> None:
         self._detach_session()
         self._session = session
+        self._timeline = None
         if session is None:
             with self._lock:
                 self._track = NO_TRACK
@@ -377,6 +421,27 @@ class MediaWatcher:
         await self._refresh_current_session(force_thumbnail=True)
 
     async def _refresh_current_session(self, force_thumbnail: bool = False) -> None:
+        """Relit la session courante, un seul rafraîchissement à la fois.
+
+        Deux lectures simultanées pouvaient se terminer dans le désordre et
+        republier l'ancien morceau. Une demande reçue pendant une lecture est
+        donc mémorisée, puis traitée juste après par la lecture en cours.
+        """
+        self._refresh_requested = True
+        self._force_requested = self._force_requested or force_thumbnail
+        if self._refreshing:
+            return
+
+        self._refreshing = True
+        try:
+            while self._refresh_requested:
+                force = self._force_requested
+                self._refresh_requested = self._force_requested = False
+                await self._read_session(force)
+        finally:
+            self._refreshing = False
+
+    async def _read_session(self, force_thumbnail: bool) -> None:
         session = self._session
         if session is None:
             return
@@ -386,13 +451,18 @@ class MediaWatcher:
             media_filter: MediaFilter = self._config.media_filter
             if not media_filter.allows(app_id):
                 logger.debug("Application filtree : %s", app_id)
+                self._timeline = None
                 with self._lock:
                     self._track = NO_TRACK
                     self._playback_rate = 0.0
                     self._last_error = None
                 return
 
-            properties = await session.try_get_media_properties_async()
+            properties = await asyncio.wait_for(
+                session.try_get_media_properties_async(), WINRT_TIMEOUT
+            )
+            if session is not self._session:
+                return  # lecteur ferme ou remplace pendant l'attente
             playback = session.get_playback_info()
             timeline = session.get_timeline_properties()
 
@@ -405,13 +475,16 @@ class MediaWatcher:
             if not force_thumbnail and cached_key == key:
                 thumbnail = cached_thumbnail
             else:
-                thumbnail = await _read_thumbnail(properties)
+                thumbnail = await asyncio.wait_for(_read_thumbnail(properties), WINRT_TIMEOUT)
+                if session is not self._session:
+                    return
                 self._thumbnail_cache = (key, thumbnail)
 
             is_playing = getattr(playback, "playback_status", 0) == PLAYBACK_STATUS_PLAYING
-            position = _seconds(getattr(timeline, "position", None))
-            duration = _seconds(getattr(timeline, "end_time", None))
-            rate = getattr(playback, "playback_rate", None) or 1.0
+            duration = int(_seconds(getattr(timeline, "end_time", None)))
+            rate = (getattr(playback, "playback_rate", None) or 1.0) if is_playing else 0.0
+            now = time.monotonic()
+            position = self._resolve_position(timeline, key, rate, now)
 
             track = Track(
                 title=title,
@@ -419,7 +492,7 @@ class MediaWatcher:
                 album=album,
                 thumbnail=thumbnail,
                 is_playing=is_playing,
-                position=position,
+                position=max(0, min(duration, int(position))),
                 duration=duration,
                 source_app=app_id,
             )
@@ -427,8 +500,8 @@ class MediaWatcher:
                 self._track = track
                 self._duration = duration
                 self._position_anchor = position
-                self._position_anchor_time = time.monotonic()
-                self._playback_rate = rate if is_playing else 0.0
+                self._position_anchor_time = now
+                self._playback_rate = rate
                 self._last_error = None
         except Exception as exc:
             with self._lock:
@@ -436,6 +509,36 @@ class MediaWatcher:
             logger.debug("Lecture media echouee : %s", exc)
             if self._on_error is not None:
                 self._on_error(exc)
+
+    def _resolve_position(
+        self, timeline: Any, key: tuple[str, str, str], rate: float, now: float
+    ) -> float:
+        """Position actuelle, à partir de la dernière mesure du lecteur.
+
+        Windows ne donne pas la position « maintenant » mais celle d'une mesure
+        datée, que beaucoup de lecteurs ne renouvellent qu'en cas de pause ou de
+        déplacement. Relire la même mesure ne doit donc pas ramener la barre en
+        arrière : on poursuit alors l'estimation locale.
+        """
+        measured = getattr(timeline, "position", None)
+        updated_at = getattr(timeline, "last_updated_time", None)
+        end_time = getattr(timeline, "end_time", None)
+        measure = (measured, updated_at, end_time)
+
+        if measure == self._timeline:
+            same_track = key == self._track.key
+            if same_track or now - self._timeline_seen_at < FRESH_TIMELINE_SECONDS:
+                return self._estimated_position(now)
+            return 0.0  # nouveau morceau, mais mesure de l'ancien
+
+        self._timeline = measure
+        self._timeline_seen_at = now
+        position = _seconds(measured)
+        caught_up = position + _position_age(updated_at) * rate
+        duration = _seconds(end_time)
+        if duration and caught_up > duration:
+            return position  # date incoherente avec la duree du morceau
+        return caught_up
 
 
 def _all_sessions(manager: Any) -> list[Any]:

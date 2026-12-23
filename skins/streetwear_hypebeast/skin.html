@@ -223,15 +223,21 @@
                     lastTitle = data.title;
                     lastArtist = data.artist;
                     
-                    marqueeInner.innerHTML = '';
-                    const textContent = `${data.title} <span class="separator">//</span> ${data.artist}`;
-                    
-                    let htmlContent = '';
-                    for (let i = 0; i < 2; i++) {
-                        htmlContent += `<div class="track-item">${textContent}</div>`;
-                        htmlContent += `<div class="track-item outline">${textContent}</div>`;
-                    }
-                    marqueeInner.innerHTML = htmlContent;
+                    // Titre et artiste viennent de l'exterieur : toujours du
+                    // texte brut, jamais du HTML.
+                    const creerPiste = (classe) => {
+                        const item = document.createElement('div');
+                        item.className = classe;
+                        const separateur = document.createElement('span');
+                        separateur.className = 'separator';
+                        separateur.textContent = '//';
+                        item.append(`${data.title} `, separateur, ` ${data.artist}`);
+                        return item;
+                    };
+                    marqueeInner.replaceChildren(
+                        creerPiste('track-item'), creerPiste('track-item outline'),
+                        creerPiste('track-item'), creerPiste('track-item outline')
+                    );
                 }
 
                 if (data.is_playing) {
