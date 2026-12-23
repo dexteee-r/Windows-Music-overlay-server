@@ -4,6 +4,34 @@ Toutes les modifications notables du projet seront documentées dans ce fichier.
 
 ## [Non publié]
 
+### ⚡ Performances
+
+- 🔔 **`MediaWatcher` passe en événementiel** : il s'abonne aux événements de la
+  session Windows (`MediaPropertiesChanged`, `PlaybackInfoChanged`,
+  `TimelinePropertiesChanged`, `CurrentSessionChanged`) au lieu d'interroger WinRT
+  toutes les 0,5 s en continu. Le coût n'est plus payé qu'au changement réel, un
+  filet de sécurité espacé rattrape les lecteurs qui n'émettent pas ces événements,
+  et la position de lecture est interpolée localement pour rester fluide.
+  Mesuré sur une session Apple Music : charge CPU de NPSMSvc divisée par ~10
+  (2,1 % → 0,2 % en moyenne sur 15 s de lecture).
+- ⏱️ **Intervalle de rafraîchissement par défaut à 1 s** au lieu de 0,5 s : les skins
+  ne rafraîchissent leur affichage qu'une fois par seconde, sonder deux fois plus
+  vite ne se voyait pas.
+- 🎚️ **Égaliseur de Liquid Capsule en `transform: scaleY()`** au lieu d'animer
+  `height`, qui forçait un recalcul de mise en page à chaque image pendant tout le
+  live. Liquid Capsule, Kinetic Typography et Clipping Mask n'écrivent plus titre et
+  artiste dans le DOM que si la valeur a changé, comme les sept autres skins.
+  Rendu visuel identique.
+
+### 🐛 Corrections
+
+- 🖼️ **Pochette figée sur le morceau précédent** : le cache se fiait à la seule
+  égalité de la clé (titre, artiste, album). Certains lecteurs annoncent le nouveau
+  titre alors que la référence de pochette pointe encore sur l'image précédente ; la
+  clé correspondait et la mauvaise pochette restait affichée jusqu'au changement
+  suivant. `MediaPropertiesChanged` force désormais la relecture de la pochette,
+  tandis que lecture/pause et progression continuent d'utiliser le cache.
+
 ### 🏗️ Interface découpée par onglet
 
 `gui/window.py` faisait 756 lignes, soit un quart du code : le fichier le plus
@@ -18,6 +46,13 @@ gros et le plus difficile à modifier du projet.
   couplage croisé qui rendait l'ancien fichier difficile à découper
 
 Aucun changement fonctionnel : mêmes écrans, mêmes comportements.
+
+### 🧪 Tests
+
+- `tests/test_media.py` : cache de pochette et filtrage, avec une fausse session WinRT
+  injectée dans le `MediaWatcher` (aucune dépendance à Windows). Couvre la régression
+  de la pochette figée, et vérifie au passage que lecture/pause ne relit pas la
+  pochette inutilement. 81 tests au total.
 
 ---
 
