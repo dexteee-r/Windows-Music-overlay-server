@@ -2,7 +2,7 @@
 
 Toutes les modifications notables du projet seront documentées dans ce fichier.
 
-## [Non publié]
+## [3.2.0] - 2026-12-23
 
 ### ⚡ Performances
 
