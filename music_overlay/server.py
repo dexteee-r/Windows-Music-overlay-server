@@ -111,6 +111,20 @@ def current_track() -> Any:
     return jsonify(_services().watcher.current.to_dict())
 
 
+@api.route("/state")
+def state() -> Any:
+    """État minimal pour ``overlay.js`` : ni textes ni pochette."""
+    services = _services()
+    track = services.watcher.current
+    try:
+        revision = f"{__version__}-{services.skins.active_revision()}"
+    except SkinNotFoundError:
+        revision = ""
+    return jsonify(
+        {"has_track": track.has_track, "is_playing": track.is_playing, "revision": revision}
+    )
+
+
 @api.route("/skins")
 @api.route("/list-skins")
 def list_skins() -> Any:
@@ -186,6 +200,7 @@ def reload_config() -> Any:
     services = _services()
     services.config.reload()
     services.skins.invalidate()
+    services.watcher.refresh()
     return jsonify(
         {
             "success": True,

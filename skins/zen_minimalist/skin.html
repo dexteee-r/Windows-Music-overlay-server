@@ -15,7 +15,7 @@
         .card.visible { opacity: 1; }
 
         .cover-container { position: relative; width: 118px; height: 118px; flex-shrink: 0; }
-        .cover { width: 100%; height: 100%; border-radius: 12px; object-fit: cover; position: relative; z-index: 2; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+        .cover { width: 100%; height: 100%; border-radius: 12px; object-fit: cover; background: #333; position: relative; z-index: 2; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
 
         .info { flex: 1; margin-left: 20px; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
         .title { font-size: 20px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px; }
@@ -45,16 +45,16 @@
     <script>
         const updateUI = (data) => {
             const player = document.getElementById('player');
-            if (!data || !data.title) { player.classList.remove('visible'); return; }
+            if (!data || !data.title || data.has_track === false) { player.classList.remove('visible'); return; }
 
             player.classList.add('visible');
             player.classList.toggle('paused', !data.is_playing);
 
             document.getElementById('title').textContent = data.title;
             document.getElementById('artist').textContent = data.artist;
-            document.getElementById('art').src = data.thumbnail || 'https://via.placeholder.com/100/333/FFF?text=Music';
+            document.getElementById('art').src = data.thumbnail || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
-            const percent = (data.position / data.duration) * 100;
+            const percent = data.duration ? (data.position / data.duration) * 100 : 0;
             document.getElementById('prog').style.width = `${Math.min(100, percent)}%`;
         };
 
@@ -63,5 +63,6 @@
             fetch('/api/current-track').then(r => r.json()).then(updateUI).catch(e => console.log('No server'));
         }, 1000);
     </script>
+    <script src="/static/overlay.js"></script>
 </body>
 </html>

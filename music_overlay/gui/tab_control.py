@@ -9,6 +9,7 @@ from tkinter import scrolledtext, ttk
 from typing import TYPE_CHECKING
 
 from ..diagnostics import format_report
+from ..media import Track, display_name
 from .dialogs import ReportDialog
 
 if TYPE_CHECKING:
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 MAX_LOG_LINES = 500
+MAX_MEDIA_TEXT = 80
 COULEUR_ACTIF = "#1e8449"
 COULEUR_ARRETE = "#c0392b"
 
@@ -77,6 +79,15 @@ class ControlTab(ttk.Frame):
             foreground="gray",
         ).pack(anchor="w", pady=(6, 0))
 
+        media_row = ttk.Frame(status)
+        media_row.pack(fill="x", pady=(6, 0))
+        self.media_label = ttk.Label(media_row, text="")
+        self.media_label.pack(side="left")
+        self.allow_button = ttk.Button(
+            media_row, text="Autoriser", width=11, command=self._allow_blocked
+        )
+        self._blocked_app = ""
+
         logs = ttk.LabelFrame(frame, text="Journal", padding=10)
         logs.pack(fill="both", expand=True, pady=(10, 0))
 
@@ -99,6 +110,30 @@ class ControlTab(ttk.Frame):
             self.start_button.config(state="normal")
             self.stop_button.config(state="disabled")
         self.url_value.config(text=url)
+
+    def set_media_state(self, running: bool, track: Track, blocked_app: str) -> None:
+        """Indique ce qui s'affiche, ou quel lecteur est bloqué par le filtre."""
+        if not running:
+            text = ""
+        elif blocked_app:
+            text = f"{display_name(blocked_app)} joue, mais le filtre le bloque."
+        elif track.has_track:
+            text = f"À l'écran : {track.title} ({display_name(track.source_app)})"
+        else:
+            text = "Aucune musique : l'overlay est masqué."
+        if len(text) > MAX_MEDIA_TEXT:
+            text = text[: MAX_MEDIA_TEXT - 1] + "…"
+        self.media_label.config(text=text)
+
+        self._blocked_app = blocked_app if running else ""
+        if self._blocked_app:
+            self.allow_button.pack(side="left", padx=(8, 0))
+        else:
+            self.allow_button.pack_forget()
+
+    def _allow_blocked(self) -> None:
+        if self._blocked_app:
+            self.app.allow_app(self._blocked_app)
 
     def append_log(self, message: str) -> None:
         """Ajoute une ligne au journal, en limitant la taille affichée."""

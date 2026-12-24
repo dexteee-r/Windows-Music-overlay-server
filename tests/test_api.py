@@ -49,6 +49,7 @@ class TestCurrentTrack:
             "position",
             "duration",
             "source_app",
+            "has_track",
         }
 
     def test_valeurs_par_defaut_sans_lecture(self, client):

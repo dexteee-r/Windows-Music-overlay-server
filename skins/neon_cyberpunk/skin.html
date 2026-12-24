@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html>
 <head>
+    <link rel="stylesheet" href="/static/fonts.css">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
 
-        body { margin: 0; padding: 20px; font-family: 'Share Tech Mono', monospace; background: transparent; overflow: hidden; }
+        body { margin: 0; padding: 20px; font-family: 'Share Tech Mono', monospace; background: transparent; overflow: hidden; opacity: 0; transition: opacity 0.5s; }
+        body.has-track { opacity: 1; }
 
         .cyber-card {
             display: flex; align-items: flex-end; width: 560px; padding: 16px;
@@ -31,7 +32,7 @@
 </head>
 <body>
     <div id="player" class="cyber-card">
-        <div class="art-box"><img id="art" src="" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiBmaWxsPSJibGFjayI+PHJlY3Qgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiLz48L3N2Zz4='"></div>
+        <div class="art-box"><img id="art" src=""></div>
         <div class="meta">
             <div id="title" class="track">DISCONNECTED</div>
             <div id="artist" class="author">SYSTEM OFFLINE</div>
@@ -43,13 +44,16 @@
         setInterval(() => {
             fetch('/api/current-track').then(r=>r.json()).then(d => {
                 const el = (id) => document.getElementById(id);
+                document.body.classList.toggle('has-track', d.has_track !== false);
+                if (d.has_track === false) return;
                 document.getElementById('player').classList.toggle('playing', d.is_playing);
                 el('title').innerText = d.title || 'No Data';
                 el('artist').innerText = d.artist || '';
-                el('art').src = d.thumbnail || '';
+                el('art').src = d.thumbnail || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
                 el('prog').style.width = d.duration ? ((d.position/d.duration)*100)+'%' : '0%';
             }).catch(()=>{});
         }, 1000);
     </script>
+    <script src="/static/overlay.js"></script>
 </body>
 </html>

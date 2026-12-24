@@ -2,8 +2,8 @@
 <html>
 <head>
     <meta charset="UTF-8">
+    <link rel="stylesheet" href="/static/fonts.css">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap');
 
         body {
             margin: 0;
@@ -235,7 +235,7 @@
                 if (!response.ok) throw new Error("Offline");
                 const data = await response.json();
 
-                if (!data || !data.title) {
+                if (!data || !data.title || data.has_track === false) {
                     player.classList.remove('visible');
                     return;
                 }
@@ -248,9 +248,9 @@
                 if (artistEl.innerText !== data.artist) artistEl.innerText = data.artist;
 
                 // Image (Vérification stricte pour éviter le clignotement)
-                const newImg = data.thumbnail || '';
+                const newImg = data.thumbnail || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
                 const currentSrc = art.getAttribute('src') || '';
-                if (currentSrc !== newImg && newImg !== '') {
+                if (currentSrc !== newImg) {
                     art.src = newImg;
                 }
 
@@ -272,5 +272,6 @@
         setInterval(fetchTrack, POLL_INTERVAL);
         fetchTrack();
     </script>
+    <script src="/static/overlay.js"></script>
 </body>
 </html>

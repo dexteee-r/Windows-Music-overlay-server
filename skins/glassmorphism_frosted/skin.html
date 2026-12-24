@@ -2,8 +2,8 @@
 <html>
 <head>
     <meta charset="UTF-8">
+    <link rel="stylesheet" href="/static/fonts.css">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
 
         body {
             margin: 0;
@@ -215,7 +215,7 @@
                 if (!response.ok) throw new Error("Server offline");
                 const data = await response.json();
 
-                if (!data || !data.title) {
+                if (!data || !data.title || data.has_track === false) {
                     player.classList.remove('visible');
                     return;
                 }
@@ -226,7 +226,7 @@
                 if (titleEl.innerText !== data.title) titleEl.innerText = data.title;
                 if (artistEl.innerText !== data.artist) artistEl.innerText = data.artist;
 
-                const newImage = data.thumbnail || '';
+                const newImage = data.thumbnail || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
                 
                 // CORRECTION ICI : On compare l'image entière pour être sûr
                 // (L'attribut src peut être vide au démarrage, donc on gère le cas)
@@ -259,5 +259,6 @@
         setInterval(fetchTrack, POLL_INTERVAL);
         fetchTrack();
     </script>
+    <script src="/static/overlay.js"></script>
 </body>
 </html>

@@ -74,7 +74,7 @@ def _check_server() -> str:
         )
         try:
             settings = runtime.start()
-            for route in ("/", "/health", "/api/current-track"):
+            for route in ("/", "/health", "/api/current-track", "/static/fonts.css"):
                 # Leve une erreur pour tout code autre que 2xx.
                 with urllib.request.urlopen(settings.url + route, timeout=10) as response:
                     response.read()
