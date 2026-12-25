@@ -3,9 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Clipping Mask Overlay</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/fonts.css">
 
     <style>
         :root {
@@ -55,7 +53,7 @@
             
             /* --- LA MAGIE CSS DU CLIPPING MASK --- */
             /* L'image de fond est définie par le JS */
-            background-image: url(''); 
+            background-image: none;
             background-size: cover;
             background-position: center;
             /* Propriétés standard et préfixées pour compatibilité */
@@ -127,7 +125,19 @@
         const currEl = document.getElementById('curr');
         const durEl = document.getElementById('dur');
 
-        let lastCoverUrl = "";
+        let lastCoverUrl = null;
+
+        // Le titre est reduit jusqu'a tenir dans la source OBS
+        function fitTitle() {
+            let size = 128;
+            titleEl.style.fontSize = `${size}px`;
+            while (size > 24 && container.offsetHeight > window.innerHeight - 10) {
+                size -= 4;
+                titleEl.style.fontSize = `${size}px`;
+            }
+        }
+        window.addEventListener('resize', fitTitle);
+        document.fonts.addEventListener('loadingdone', fitTitle);
 
         async function updateTrackInfo() {
             try {
@@ -137,7 +147,7 @@
                 const data = await response.json();
 
                 // Gestion Visibilité
-                if (!data || !data.title) {
+                if (!data || !data.title || data.has_track === false) {
                     container.classList.remove('visible');
                     return;
                 } else {
@@ -148,15 +158,21 @@
                 // eviter une reecriture DOM inutile a chaque poll)
                 const newTitle = data.title || 'Unknown Title';
                 const newArtist = data.artist || 'Unknown Artist';
-                if (titleEl.textContent !== newTitle) titleEl.textContent = newTitle;
+                if (titleEl.textContent !== newTitle) {
+                    titleEl.textContent = newTitle;
+                    fitTitle();
+                }
                 if (artistEl.textContent !== newArtist) artistEl.textContent = newArtist;
 
                 // --- MISE A JOUR DU CLIPPING MASK ---
                 // On applique l'image de fond directement sur l'élément H1
-                if (data.thumbnail && data.thumbnail !== lastCoverUrl) {
+                if (data.thumbnail !== lastCoverUrl) {
                     lastCoverUrl = data.thumbnail;
                     // C'est ici que l'image est injectée dans le texte via CSS
-                    titleEl.style.backgroundImage = `url('${data.thumbnail}')`;
+                    // Sans pochette, un titre blanc plutot qu'invisible
+                    titleEl.style.backgroundImage = data.thumbnail
+                        ? `url('${data.thumbnail}')`
+                        : 'linear-gradient(#fff, #fff)';
                 }
                 // ------------------------------------
 
@@ -189,5 +205,6 @@
         setInterval(updateTrackInfo, REFRESH_RATE);
         updateTrackInfo();
     </script>
+    <script src="/static/overlay.js"></script>
 </body>
 </html>

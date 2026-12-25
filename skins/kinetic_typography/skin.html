@@ -3,9 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Kinetic Typography Overlay</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/fonts.css">
 
     <style>
         :root {
@@ -156,11 +154,24 @@
         const container = document.getElementById('kinetic-container');
         const bgAmbiance = document.getElementById('bg-ambiance');
         const titleEl = document.getElementById('title');
+        const titleBlock = document.getElementById('title-container');
         const artistEl = document.getElementById('artist');
         const currEl = document.getElementById('curr');
         const durEl = document.getElementById('dur');
 
         let lastCoverUrl = "";
+
+        // Le titre est reduit jusqu'a tenir dans la source OBS
+        function fitTitle() {
+            let size = 112;
+            titleBlock.style.fontSize = `${size}px`;
+            while (size > 24 && container.offsetHeight > window.innerHeight - 10) {
+                size -= 4;
+                titleBlock.style.fontSize = `${size}px`;
+            }
+        }
+        window.addEventListener('resize', fitTitle);
+        document.fonts.addEventListener('loadingdone', fitTitle);
 
         async function updateTrackInfo() {
             try {
@@ -169,7 +180,7 @@
                 const data = await response.json();
 
                 // Visibilité
-                if (!data || !data.title) {
+                if (!data || !data.title || data.has_track === false) {
                     container.classList.remove('visible');
                     return;
                 } else {
@@ -179,14 +190,17 @@
                 // Textes (Mise en majuscules forcée par CSS, mais assurée ici)
                 // Ecriture uniquement si la valeur change, pour eviter une
                 // reecriture DOM inutile a chaque poll.
-                if (titleEl.textContent !== data.title) titleEl.textContent = data.title;
+                if (titleEl.textContent !== data.title) {
+                    titleEl.textContent = data.title;
+                    fitTitle();
+                }
                 if (artistEl.textContent !== data.artist) artistEl.textContent = data.artist;
 
                 // Image de fond (Ambiance)
-                if (data.thumbnail && data.thumbnail !== lastCoverUrl) {
+                if (data.thumbnail !== lastCoverUrl) {
                     lastCoverUrl = data.thumbnail;
                     // On applique l'image au div d'arrière-plan
-                    bgAmbiance.style.backgroundImage = `url('${data.thumbnail}')`;
+                    bgAmbiance.style.backgroundImage = data.thumbnail ? `url('${data.thumbnail}')` : 'none';
                 }
 
                 // État Play/Pause (Effet visuel)
@@ -216,5 +230,6 @@
         setInterval(updateTrackInfo, REFRESH_RATE);
         updateTrackInfo();
     </script>
+    <script src="/static/overlay.js"></script>
 </body>
 </html>

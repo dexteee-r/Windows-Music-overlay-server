@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import logging
 import threading
 import time
@@ -61,6 +62,7 @@ class Track:
     position: int = 0
     duration: int = 0
     source_app: str = ""
+    has_track: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -90,6 +92,20 @@ class MediaSource:
 
 class MediaUnavailableError(RuntimeError):
     """Les API média Windows ne sont pas utilisables."""
+
+
+def display_name(app_id: str) -> str:
+    """Nom lisible d'un identifiant d'application Windows.
+
+    ``Spotify.exe`` devient ``Spotify``, et
+    ``AppleInc.AppleMusicWin_nzyj5cx40ttqa!App`` devient ``AppleMusicWin``.
+    """
+    package, _, entry = app_id.partition("!")
+    if entry and entry.lower() != "app":
+        return entry
+    if package.lower().endswith(".exe"):
+        return package[:-4]
+    return package.split("_")[0].rsplit(".", 1)[-1]
 
 
 def _require_winrt() -> None:
@@ -162,6 +178,7 @@ class MediaWatcher:
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_error: str | None = None
+        self._blocked_app = ""
 
         # Etat interne au thread media-watcher uniquement (pas de verrou requis).
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -169,6 +186,7 @@ class MediaWatcher:
         self._session: Any = None
         self._session_tokens: list[Any] = []
         self._session_changed_token: Any = None
+        self._sessions_changed_token: Any = None
         self._background_tasks: set[asyncio.Task[None]] = set()
 
         # Anchre pour interpoler la position de lecture sans repoller WinRT :
@@ -218,6 +236,21 @@ class MediaWatcher:
         with self._lock:
             return self._last_error
 
+    @property
+    def blocked_app(self) -> str:
+        """Application en lecture que le filtre empêche de s'afficher, ou ``""``."""
+        with self._lock:
+            return self._blocked_app
+
+    def refresh(self) -> None:
+        """Réévalue tout de suite le lecteur affiché (filtre modifié)."""
+        loop = self._loop
+        if loop is None:
+            return
+        # La boucle peut se fermer entre les deux lignes, a l'arret du serveur.
+        with contextlib.suppress(RuntimeError):
+            loop.call_soon_threadsafe(lambda: self._spawn(self._select_session()))
+
     # ------------------------------------------------------------------
     # Cycle de vie
     # ------------------------------------------------------------------
@@ -243,6 +276,7 @@ class MediaWatcher:
         with self._lock:
             self._track = NO_TRACK
             self._playback_rate = 0.0
+            self._blocked_app = ""
         logger.info("Surveillance media arretee")
 
     # ------------------------------------------------------------------
@@ -280,22 +314,29 @@ class MediaWatcher:
                     self._stop_event.wait(self._config.settings.refresh_interval)
         finally:
             self._detach_session()
-            if self._manager is not None and self._session_changed_token is not None:
+            for remover, token in (
+                ("remove_current_session_changed", self._session_changed_token),
+                ("remove_sessions_changed", self._sessions_changed_token),
+            ):
+                if self._manager is None or token is None:
+                    continue
                 try:
-                    self._manager.remove_current_session_changed(self._session_changed_token)
+                    getattr(self._manager, remover)(token)
                 except Exception as exc:
                     logger.debug("Desabonnement manager echoue : %s", exc)
             self._manager = None
             self._session_changed_token = None
+            self._sessions_changed_token = None
             self._loop = None
             loop.close()
 
     async def _setup(self) -> None:
         self._manager = await MediaManager.request_async()
         self._session_changed_token = self._manager.add_current_session_changed(
-            self._on_current_session_changed
+            self._on_sessions_event
         )
-        await self._attach_session(self._manager.get_current_session())
+        self._sessions_changed_token = self._manager.add_sessions_changed(self._on_sessions_event)
+        await self._select_session()
         self._schedule_safety_tick()
 
     def _spawn(self, coro: Any) -> None:
@@ -329,33 +370,78 @@ class MediaWatcher:
         """Filet de sécurité : rattrape un évènement manqué ou un lecteur muet."""
         if self._stop_event.is_set() or self._loop is None:
             return
-        self._spawn(self._recheck_current_session())
+        self._spawn(self._select_session())
         self._schedule_safety_tick()
 
-    async def _recheck_current_session(self) -> None:
+    def _choose_session(self) -> tuple[Any, str]:
+        """Choisit le lecteur à afficher parmi tous ceux ouverts.
+
+        Windows désigne une session « courante », mais ce peut être un
+        navigateur que le filtre refuse : s'y limiter viderait l'overlay alors
+        que la musique joue toujours. Ordre retenu, parmi les autorisés :
+        ce qui joue avant ce qui est en pause ; puis, en lecture, l'avis de
+        Windows avant le lecteur déjà affiché (l'inverse en pause, pour ne pas
+        changer d'affichage sans raison).
+
+        Returns:
+            La session (ou ``None``) et l'application en lecture que le filtre
+            écarte alors que rien d'autre ne joue (ou ``""``).
+        """
+        media_filter = self._config.media_filter
+        preferred = getattr(self._manager.get_current_session(), "source_app_user_model_id", None)
+
+        candidates: list[tuple[tuple[bool, int, int], Any]] = []
+        blocked: list[str] = []
+        for session in _all_sessions(self._manager):
+            try:
+                app_id = session.source_app_user_model_id or ""
+                playing = session.get_playback_info().playback_status == PLAYBACK_STATUS_PLAYING
+            except Exception as exc:  # lecteur en train de se fermer
+                logger.debug("Session media illisible : %s", exc)
+                continue
+            if not media_filter.allows(app_id):
+                if playing and app_id:
+                    blocked.append(app_id)
+                continue
+            is_preferred, is_attached = app_id == preferred, session == self._session
+            choices = (is_preferred, is_attached) if playing else (is_attached, is_preferred)
+            candidates.append(((playing, *map(int, choices)), session))
+
+        if not candidates:
+            return None, blocked[0] if blocked else ""
+        rank, session = max(candidates, key=lambda candidate: candidate[0])
+        return session, blocked[0] if blocked and not rank[0] else ""
+
+    async def _select_session(self) -> None:
+        """Bascule sur le lecteur à afficher, ou relit celui qui l'est déjà."""
+        if self._manager is None:
+            await self._refresh_current_session()
+            return
         try:
-            current = self._manager.get_current_session()
+            chosen, blocked = self._choose_session()
         except Exception as exc:
-            logger.debug("Relecture de la session courante echouee : %s", exc)
+            logger.debug("Choix du lecteur impossible : %s", exc)
             return
 
-        current_app_id = getattr(current, "source_app_user_model_id", None)
-        attached_app_id = getattr(self._session, "source_app_user_model_id", None)
-        if current_app_id != attached_app_id:
-            await self._attach_session(current)
-        else:
+        with self._lock:
+            newly_blocked = blocked and blocked != self._blocked_app
+            self._blocked_app = blocked
+        if newly_blocked:
+            logger.info("%s joue, mais le filtre l'empeche de s'afficher", display_name(blocked))
+
+        # Un abonnement incomplet (refus passager de Windows) est refait.
+        complete = len(self._session_tokens) == 3
+        if chosen is not None and chosen == self._session and complete:
             await self._refresh_current_session()
+        elif chosen is not None or self._session is not None:
+            await self._attach_session(chosen)
 
     # ------------------------------------------------------------------
     # Session courante : abonnement et lecture
     # ------------------------------------------------------------------
-    def _on_current_session_changed(self, manager: Any, args: Any) -> None:
-        loop = self._loop
-        if loop is None:
-            return
-        loop.call_soon_threadsafe(
-            lambda: self._spawn(self._attach_session(manager.get_current_session()))
-        )
+    def _on_sessions_event(self, sender: Any, args: Any) -> None:
+        """Lecteur ouvert, fermé, désigné par Windows, mis en lecture ou en pause."""
+        self.refresh()
 
     def _on_media_properties_changed(self, sender: Any, args: Any) -> None:
         loop = self._loop
@@ -413,11 +499,17 @@ class MediaWatcher:
                 self._last_error = None
             return
 
-        self._session_tokens = [
-            session.add_media_properties_changed(self._on_media_properties_changed),
-            session.add_playback_info_changed(self._on_session_event),
-            session.add_timeline_properties_changed(self._on_session_event),
-        ]
+        try:
+            # Un par un : `_detach_session` retire ainsi ceux deja obtenus.
+            for subscribe, callback in (
+                (session.add_media_properties_changed, self._on_media_properties_changed),
+                (session.add_playback_info_changed, self._on_sessions_event),
+                (session.add_timeline_properties_changed, self._on_session_event),
+            ):
+                self._session_tokens.append(subscribe(callback))
+        except Exception as exc:
+            # La piste est lue quand meme ; le filet de securite retentera.
+            logger.debug("Abonnement au lecteur echoue : %s", exc)
         await self._refresh_current_session(force_thumbnail=True)
 
     async def _refresh_current_session(self, force_thumbnail: bool = False) -> None:
@@ -466,7 +558,8 @@ class MediaWatcher:
             playback = session.get_playback_info()
             timeline = session.get_timeline_properties()
 
-            title = getattr(properties, "title", "") or "Unknown Title"
+            raw_title = getattr(properties, "title", "")
+            title = raw_title or "Unknown Title"
             artist = getattr(properties, "artist", "") or "Unknown Artist"
             album = getattr(properties, "album_title", "") or ""
             key = (title, artist, album)
@@ -495,6 +588,8 @@ class MediaWatcher:
                 position=max(0, min(duration, int(position))),
                 duration=duration,
                 source_app=app_id,
+                # Un lecteur ouvert sans rien dedans publie une session vide.
+                has_track=bool(raw_title) or is_playing,
             )
             with self._lock:
                 self._track = track
@@ -552,9 +647,7 @@ def _all_sessions(manager: Any) -> list[Any]:
     try:
         return list(manager.get_sessions())
     except (ModuleNotFoundError, AttributeError, OSError) as exc:
-        logger.warning(
-            "Enumeration des sessions indisponible (%s), repli sur la session active", exc
-        )
+        logger.debug("Enumeration des sessions indisponible (%s), repli sur la session active", exc)
         session = manager.get_current_session()
         return [session] if session is not None else []
 

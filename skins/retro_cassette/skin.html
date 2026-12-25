@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html>
 <head>
+    <link rel="stylesheet" href="/static/fonts.css">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Courier+Prime:wght@700&display=swap');
 
-        body { margin: 0; padding: 20px; background: transparent; font-family: 'Courier Prime', monospace; }
+        body { margin: 0; padding: 20px; background: transparent; font-family: 'Courier Prime', monospace; opacity: 0; transition: opacity 0.5s; }
+        body.has-track { opacity: 1; }
 
         .cassette {
             width: 420px; height: 100px;
@@ -46,12 +47,15 @@
     <script>
         setInterval(() => {
             fetch('/api/current-track').then(r=>r.json()).then(d => {
+                document.body.classList.toggle('has-track', d.has_track !== false);
+                if (d.has_track === false) return;
                 document.getElementById('tune').innerText = d.title;
                 document.getElementById('sing').innerText = d.artist;
-                document.getElementById('pic').src = d.thumbnail;
-                document.getElementById('bar').style.width = (d.position/d.duration*100) + '%';
+                document.getElementById('pic').src = d.thumbnail || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+                document.getElementById('bar').style.width = (d.duration ? d.position/d.duration*100 : 0) + '%';
             }).catch(()=>{});
         }, 1000);
     </script>
+    <script src="/static/overlay.js"></script>
 </body>
 </html>

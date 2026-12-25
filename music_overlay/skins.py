@@ -299,6 +299,18 @@ class SkinRepository:
         logger.info("Skin actif : %s", skin.id)
         return skin
 
+    def active_revision(self) -> str:
+        """Change dès que la page affichée n'est plus à jour.
+
+        Sert à recharger l'overlay sans passer par OBS : autre skin choisi, ou
+        ``skin.html`` modifié.
+        """
+        skin = self.get(self.active_id)
+        try:
+            return f"{skin.id}-{skin.html_file.stat().st_mtime_ns}"
+        except OSError as exc:
+            raise SkinNotFoundError(f"Le skin '{skin.id}' est illisible : {exc}") from exc
+
     def active_html(self) -> str:
         """HTML du skin actif, prêt à être servi."""
         return self.read_html(self.active_id)

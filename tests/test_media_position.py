@@ -279,6 +279,9 @@ class TestConcurrence:
             def remove_current_session_changed(self, _jeton):
                 pass
 
+            add_sessions_changed = add_current_session_changed
+            remove_sessions_changed = remove_current_session_changed
+
         monkeypatch.setattr(media, "MediaManager", Manager)
         monkeypatch.setattr(media, "WINRT_AVAILABLE", True)
         watcher.start()

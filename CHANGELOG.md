@@ -2,6 +2,36 @@
 
 Toutes les modifications notables du projet seront documentées dans ce fichier.
 
+## [Non publié]
+
+### ✨ Nouveautés
+
+- 🎧 **Plusieurs lecteurs ouverts** : l'overlay suit le lecteur autorisé qui joue.
+  Avant, une vidéo lancée dans un navigateur non autorisé vidait l'overlay alors que
+  la musique continuait.
+- 🔓 **Lecteur bloqué signalé** : l'onglet Contrôle indique ce qui est à l'écran et,
+  si un lecteur est écarté par le filtre, propose un bouton **Autoriser**.
+- 🙈 **Overlay masqué sans musique**, au lieu de « No track playing ». L'API gagne le
+  champ `has_track` ; les champs existants ne changent pas.
+- 🔄 **Changement de skin visible aussitôt dans OBS**, sans actualiser la source.
+- ⏸️ Option `?hidePaused=1` à la fin de l'URL : overlay masqué aussi pendant une pause.
+
+### 🐛 Corrections
+
+- ⚡ Un filtre modifié s'applique tout de suite, et non après 5 à 10 s.
+- 🖼️ Un morceau sans pochette n'affiche plus celle du morceau précédent.
+- 📐 *Clipping Mask* et *Kinetic Typography* réduisent les titres longs pour tenir dans
+  la source OBS.
+- 🔤 **Polices intégrées** : neuf skins sur dix restaient vides quand Google Fonts ne
+  répondait pas. L'overlay fonctionne maintenant sans Internet. Les alphabets non
+  latins (cyrillique, vietnamien…) s'affichent avec une police de Windows.
+- 🌐 *Zen Minimalist* n'appelle plus de site externe pour l'image par défaut.
+- 🔌 Un abonnement refusé par Windows est retenté au lieu d'être perdu.
+- 🎵 Spotify téléchargé depuis spotify.com (`Spotify.exe`) est autorisé par défaut sur
+  une nouvelle installation.
+
+---
+
 ## [3.2.1] - 2026-12-24
 
 ### 🐛 Corrections

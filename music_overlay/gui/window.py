@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 WINDOW_SIZE = "760x820"
 MIN_SIZE = (680, 620)
+MEDIA_POLL_MS = 1000
 
 try:  # pragma: no cover - dépend de l'environnement graphique
     import pystray
@@ -64,6 +65,7 @@ class MusicOverlayWindow:
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self.root.after(200, self.skins_tab.refresh)
+        self._poll_media()
 
         self.startup.upgrade()
         if autostart:
@@ -144,6 +146,22 @@ class MusicOverlayWindow:
         """Propage l'état du serveur aux onglets concernés."""
         self.control_tab.set_server_state(self.runtime.running, self.runtime.settings.url)
         self.about_tab.refresh()
+
+    def _poll_media(self) -> None:
+        watcher = self.runtime.watcher
+        self.control_tab.set_media_state(self.runtime.running, watcher.current, watcher.blocked_app)
+        self.root.after(MEDIA_POLL_MS, self._poll_media)
+
+    def allow_app(self, app_id: str) -> None:
+        """Autorise une application bloquée, avec effet immédiat."""
+        try:
+            self.config.allow_app(app_id)
+        except OSError as exc:
+            messagebox.showerror("Enregistrement impossible", str(exc))
+            return
+        self.settings_tab.show_allowed(app_id)
+        self.runtime.watcher.refresh()
+        logger.info("Application autorisee : %s", app_id)
 
     def ensure_server_running(self, raison: str) -> bool:
         """Garantit que le serveur tourne, en proposant de le démarrer.

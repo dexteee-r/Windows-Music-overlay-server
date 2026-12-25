@@ -31,6 +31,7 @@ MAX_REFRESH_INTERVAL = 10.0
 FILTER_MODES = ("all", "whitelist", "blacklist")
 DEFAULT_ALLOWED_APPS = (
     "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
+    "Spotify.exe",  # version telechargee sur spotify.com
     "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App",
 )
 
@@ -198,8 +199,13 @@ class MediaFilter:
         return app not in blocked  # modes "all" et "blacklist"
 
     def with_allowed(self, app_id: str) -> MediaFilter:
-        """Retourne un filtre incluant ``app_id`` dans la liste autorisée."""
-        return replace(self, allowed_apps=_clean_app_list((*self.allowed_apps, app_id)))
+        """Retourne un filtre qui autorise ``app_id``, quel que soit le mode."""
+        app = app_id.strip().lower()
+        return replace(
+            self,
+            allowed_apps=_clean_app_list((*self.allowed_apps, app_id)),
+            blocked_apps=tuple(value for value in self.blocked_apps if value.lower() != app),
+        )
 
 
 def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
@@ -303,6 +309,12 @@ class ConfigStore:
             self._filter = media_filter
         logger.info("Filtre media enregistre : mode=%s", media_filter.mode)
         return media_filter
+
+    def allow_app(self, app_id: str) -> MediaFilter:
+        """Autorise une application et enregistre le filtre."""
+        with self._lock:
+            updated = self.media_filter.with_allowed(app_id)
+            return self.save_media_filter(updated.mode, updated.allowed_apps, updated.blocked_apps)
 
     def ensure_defaults(self) -> None:
         """Crée les fichiers de configuration manquants (premier lancement)."""

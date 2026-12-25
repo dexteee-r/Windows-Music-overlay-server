@@ -3,9 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Liquid Capsule Overlay</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/fonts.css">
 
     <style>
         :root {
@@ -266,7 +264,9 @@
         const progEl = document.getElementById('prog');
         const vizEl = document.getElementById('viz');
 
-        let lastCoverUrl = ""; // Pour comparaison stricte
+        // Image transparente, quand le morceau n'a pas de pochette
+        const NO_COVER = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+        let lastCoverUrl = null; // Pour comparaison stricte
 
         async function updateTrackInfo() {
             try {
@@ -278,7 +278,7 @@
 
                 // 1. Gestion de la visibilité
                 // Si pas de donnée ou titre vide, on cache
-                if (!data || !data.title) {
+                if (!data || !data.title || data.has_track === false) {
                     playerContainer.classList.remove('visible');
                     return;
                 } else {
@@ -292,12 +292,12 @@
 
                 // 3. Mise à jour Image (seulement si l'URL complète change)
                 // Pour éviter le clignotement des base64
-                if (data.thumbnail && data.thumbnail !== lastCoverUrl) {
+                if (data.thumbnail !== lastCoverUrl) {
                     lastCoverUrl = data.thumbnail;
-                    artImg.src = data.thumbnail;
+                    artImg.src = data.thumbnail || NO_COVER;
                     
                     // On utilise aussi l'image pour la lueur d'ambiance
-                    bgGlow.style.backgroundImage = `url('${data.thumbnail}')`;
+                    bgGlow.style.backgroundImage = data.thumbnail ? `url('${data.thumbnail}')` : 'none';
                 }
 
                 // 4. Gestion Play/Pause (Animation image + Visualizer)
@@ -340,5 +340,6 @@
         // Premier appel immédiat
         updateTrackInfo();
     </script>
+    <script src="/static/overlay.js"></script>
 </body>
 </html>

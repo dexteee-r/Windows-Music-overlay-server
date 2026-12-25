@@ -170,6 +170,16 @@ class SettingsTab(ttk.Frame):
         self.blocked_text.insert("1.0", "\n".join(media_filter.blocked_apps))
         self.autostart_var.set(self.app.startup.is_enabled())
 
+    def show_allowed(self, app_id: str) -> None:
+        """Reporte une autorisation, sans toucher aux autres saisies en cours."""
+        allowed = lignes(self.allowed_text)
+        if app_id not in allowed:
+            allowed.append(app_id)
+        blocked = [app for app in lignes(self.blocked_text) if app.lower() != app_id.lower()]
+        for widget, apps in ((self.allowed_text, allowed), (self.blocked_text, blocked)):
+            widget.delete("1.0", tk.END)
+            widget.insert("1.0", "\n".join(apps))
+
     def save(self) -> None:
         """Valide et enregistre ; propose de redémarrer si le réseau change."""
         previous = self.app.config.settings
@@ -189,6 +199,7 @@ class SettingsTab(ttk.Frame):
             messagebox.showerror("Enregistrement impossible", str(exc))
             return
 
+        self.app.runtime.watcher.refresh()
         ok, message = self.app.startup.toggle(self.autostart_var.get())
         if not ok:
             messagebox.showwarning("Demarrage automatique", message)

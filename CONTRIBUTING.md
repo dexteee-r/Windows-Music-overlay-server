@@ -50,6 +50,7 @@ music_overlay/
 ├── media.py          Session média Windows (WinRT)
 ├── diagnostics.py    Auto-diagnostic
 ├── startup.py        Démarrage automatique Windows
+├── static/           Script commun et polices des skins
 ├── server.py         Routes Flask, démarrage, arrêt et choix du port
 └── gui/
     ├── window.py       Fenêtre, onglets, serveur, barre des tâches
@@ -107,6 +108,7 @@ skins/mon_skin/
     /* Fond transparent obligatoire : l'overlay se superpose a la scene OBS */
     body { background: transparent; margin: 0; font-family: 'Segoe UI', sans-serif; }
     #carte { display: flex; align-items: center; gap: 12px; padding: 12px; }
+    #carte[hidden] { display: none; }
     #pochette { width: 64px; height: 64px; border-radius: 8px; }
   </style>
 </head>
@@ -121,6 +123,9 @@ skins/mon_skin/
 
   <script>
     function majUI(piste) {
+      // Rien a afficher : on masque l'overlay
+      document.getElementById('carte').hidden = !piste.has_track;
+      if (!piste.has_track) return;
       document.getElementById('titre').textContent = piste.title;
       document.getElementById('artiste').textContent = piste.artist;
       document.getElementById('pochette').src = piste.thumbnail || '';
@@ -135,6 +140,8 @@ skins/mon_skin/
         .catch(() => {});
     }, 1000);
   </script>
+  <!-- Facultatif : rechargement automatique et option ?hidePaused=1 -->
+  <script src="/static/overlay.js"></script>
 </body>
 </html>
 ```
@@ -144,8 +151,9 @@ skins/mon_skin/
 - Fond **transparent**, sans marge extérieure.
 - Prévoir une taille de 650 × 180 par défaut ; rester lisible si le texte est long.
 - Gérer l'absence de pochette (`thumbnail` vide).
-- Tout inclure dans le fichier : ni CDN, ni police distante (l'overlay doit
-  fonctionner hors ligne).
+- Ni CDN, ni police distante : l'overlay doit fonctionner hors ligne. Huit polices
+  sont fournies via `<link rel="stylesheet" href="/static/fonts.css">` (liste et
+  licences dans `music_overlay/static/`).
 - Tester avec **« Ouvrir l'overlay »**, puis dans OBS.
 
 Le skin apparaît dans l'application après **Rafraîchir la liste**.

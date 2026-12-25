@@ -14,6 +14,7 @@ PROJECT_DIR = Path(SPECPATH).parent
 
 datas = [
     (str(PROJECT_DIR / "skins"), "skins"),
+    (str(PROJECT_DIR / "music_overlay" / "static"), "music_overlay/static"),
     (str(PROJECT_DIR / "README.md"), "."),
     (str(PROJECT_DIR / "LICENSE"), "."),
     (str(PROJECT_DIR / "docs"), "docs"),

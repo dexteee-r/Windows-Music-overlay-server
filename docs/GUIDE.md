@@ -17,6 +17,7 @@ Le tableau de bord.
 | **Ouvrir l'overlay** | Ouvre l'overlay dans votre navigateur (pratique pour vérifier) |
 | **Diagnostic** | Rapport complet sur l'installation |
 | **Copier** | Copie l'URL de l'overlay pour la coller dans OBS |
+| **À l'écran** | Le morceau affiché. Si le filtre bloque un lecteur qui joue, un bouton **Autoriser** apparaît. |
 | **Journal** | Ce que fait l'application en direct |
 
 ### 🎨 Skins
@@ -27,7 +28,7 @@ La liste à gauche, l'aperçu à droite (image, description, auteur, version).
 - **Rafraîchir la liste** relit le dossier `skins/` : utile après y avoir déposé
   un nouveau skin.
 
-Le changement est immédiat ; il suffit d'actualiser la source dans OBS.
+Le changement est immédiat, y compris dans OBS (une à deux secondes).
 
 ### ⚙️ Paramètres
 
@@ -85,6 +86,10 @@ application. Pour le relever :
 { "title": "Song", "artist": "Artist", "source_app": "chrome.exe" }
 ```
 
+**Plusieurs lecteurs ouverts ?** L'overlay montre un lecteur autorisé qui joue, de
+préférence celui que Windows considère comme actif. S'ils sont tous en pause, le
+dernier affiché reste à l'écran.
+
 **Exemples**
 
 - *Uniquement Spotify* : mode Whitelist, Spotify dans les autorisées.
@@ -102,6 +107,10 @@ application. Pour le relever :
 | Largeur | 600 – 700 px |
 | Hauteur | 150 – 200 px |
 | Actualiser à l'activation de la scène | ✅ |
+
+Sans musique, l'overlay se masque : une source vide dans OBS est donc normale tant
+que rien ne joue. Pour le masquer aussi pendant une pause, ajoutez `?hidePaused=1` à
+la fin de l'URL.
 
 Les skins ont un fond transparent : ils se superposent à votre scène. Certains,
 comme *Modern Vinyl*, sont plus à l'aise avec une hauteur plus grande (220 px) —
@@ -197,6 +206,7 @@ Base : `http://127.0.0.1:49450` (adapter au port réel).
 | `GET` | `/` | L'overlay (skin actif) |
 | `GET` | `/health` | `{"status", "version", "media_available", "active_skin"}` |
 | `GET` | `/api/current-track` | Piste en cours |
+| `GET` | `/api/state` | État minimal utilisé par `overlay.js` |
 | `GET` | `/api/skins` · `/api/list-skins` | Skins installés + skin actif |
 | `GET`/`POST` | `/api/set-skin/<skin_id>` | Change le skin |
 | `POST` | `/api/set-skin` | Idem, corps `{"skin_id": "..."}` |
@@ -214,12 +224,13 @@ Base : `http://127.0.0.1:49450` (adapter au port réel).
   "is_playing": true,
   "position": 45,
   "duration": 180,
-  "source_app": "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"
+  "source_app": "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
+  "has_track": true
 }
 ```
 
-Sans lecture en cours (ou si l'application est filtrée), `title` vaut
-`"No track playing"` et `is_playing` est `false`.
+Sans morceau (ou si l'application est filtrée), `has_track` et `is_playing` valent
+`false`, et `title` vaut `"No track playing"`.
 
 **`/api/sources`**
 
